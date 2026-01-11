@@ -1,0 +1,28 @@
+{
+  "name": "figma-sync-system",
+  "version": "1.0.0",
+  "description": "Safe, schema-first sync system between Figma and Puck/React",
+  "main": "index.js",
+  "scripts": {
+    "pull": "tsx figmapull.ts",
+    "push": "tsx figmapush.ts",
+    "sync": "tsx sync.ts"
+  },
+  "keywords": [
+    "figma",
+    "sync",
+    "design-system",
+    "puck",
+    "react"
+  ],
+  "author": "",
+  "license": "MIT",
+  "devDependencies": {
+    "@types/node": "^20.0.0",
+    "tsx": "^4.7.0",
+    "typescript": "^5.3.0"
+  },
+  "dependencies": {
+    "dotenv": "^17.2.3"
+  }
+}

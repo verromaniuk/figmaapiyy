@@ -1,0 +1,372 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://figma-sync/universal-design-schema",
+  "title": "Universal Design Schema for Figma ↔ Puck/React Sync",
+  "description": "Schema-first sync system supporting variables, components, auto layout, and code-backed components",
+  "type": "object",
+  "required": ["version", "metadata", "variables", "components"],
+  "properties": {
+    "version": {
+      "type": "string",
+      "description": "Schema version for migration compatibility",
+      "pattern": "^\\d+\\.\\d+\\.\\d+$",
+      "default": "1.0.0"
+    },
+    "metadata": {
+      "type": "object",
+      "required": ["generatedAt", "figmaFileKey"],
+      "properties": {
+        "generatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "ISO 8601 timestamp of snapshot generation"
+        },
+        "figmaFileKey": {
+          "type": "string",
+          "description": "Figma file identifier"
+        },
+        "figmaFileName": {
+          "type": "string",
+          "description": "Human-readable Figma file name"
+        }
+      }
+    },
+    "variables": {
+      "type": "object",
+      "description": "Variable collections and their modes",
+      "properties": {
+        "collections": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/variableCollection"
+          }
+        }
+      }
+    },
+    "components": {
+      "type": "array",
+      "description": "All components in the design system",
+      "items": {
+        "$ref": "#/definitions/component"
+      }
+    },
+    "pages": {
+      "type": "array",
+      "description": "Page metadata including roles",
+      "items": {
+        "$ref": "#/definitions/page"
+      }
+    }
+  },
+  "definitions": {
+    "variableCollection": {
+      "type": "object",
+      "required": ["id", "name", "modes", "variables"],
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Stable Figma variable collection ID"
+        },
+        "name": {
+          "type": "string",
+          "description": "Collection name"
+        },
+        "modes": {
+          "type": "array",
+          "description": "Variable modes (Light, Dark, etc.)",
+          "items": {
+            "$ref": "#/definitions/variableMode"
+          }
+        },
+        "variables": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/variable"
+          }
+        }
+      }
+    },
+    "variableMode": {
+      "type": "object",
+      "required": ["id", "name"],
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Stable mode ID"
+        },
+        "name": {
+          "type": "string",
+          "description": "Mode name (e.g., 'Light', 'Dark')"
+        }
+      }
+    },
+    "variable": {
+      "type": "object",
+      "required": ["id", "name", "type", "modes", "authority"],
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Stable Figma variable ID"
+        },
+        "name": {
+          "type": "string",
+          "description": "Variable name (e.g., 'color.primary')"
+        },
+        "type": {
+          "type": "string",
+          "enum": ["COLOR", "FLOAT", "STRING", "BOOLEAN"],
+          "description": "Figma variable type"
+        },
+        "modes": {
+          "type": "object",
+          "description": "Mode-specific values keyed by mode ID",
+          "additionalProperties": {
+            "oneOf": [
+              { "type": "string" },
+              { "type": "number" },
+              { "type": "boolean" },
+              { "$ref": "#/definitions/colorValue" }
+            ]
+          }
+        },
+        "authority": {
+          "type": "string",
+          "enum": ["system", "designer"],
+          "description": "Who controls this variable - system (code) or designer (Figma)"
+        },
+        "isDraft": {
+          "type": "boolean",
+          "default": false,
+          "description": "True if variable is in draft state, awaiting promotion to source"
+        },
+        "sourceVariableId": {
+          "type": "string",
+          "description": "If isDraft=true, references the source variable this draft promotes to"
+        }
+      }
+    },
+    "colorValue": {
+      "type": "object",
+      "required": ["r", "g", "b"],
+      "properties": {
+        "r": { "type": "number", "minimum": 0, "maximum": 1 },
+        "g": { "type": "number", "minimum": 0, "maximum": 1 },
+        "b": { "type": "number", "minimum": 0, "maximum": 1 },
+        "a": { "type": "number", "minimum": 0, "maximum": 1, "default": 1 }
+      }
+    },
+    "component": {
+      "type": "object",
+      "required": ["id", "name", "type"],
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Stable Figma component ID"
+        },
+        "name": {
+          "type": "string",
+          "description": "Component name"
+        },
+        "type": {
+          "type": "string",
+          "enum": ["standard", "code-backed"],
+          "description": "Component type"
+        },
+        "pageId": {
+          "type": "string",
+          "description": "ID of the page containing this component"
+        },
+        "pageName": {
+          "type": "string",
+          "description": "Name of the page containing this component"
+        },
+        "props": {
+          "type": "array",
+          "description": "Component properties/variants",
+          "items": {
+            "$ref": "#/definitions/componentProp"
+          }
+        },
+        "variants": {
+          "type": "array",
+          "description": "Component variant combinations",
+          "items": {
+            "$ref": "#/definitions/variant"
+          }
+        },
+        "autoLayout": {
+          "$ref": "#/definitions/autoLayout",
+          "description": "Auto Layout configuration extracted from Figma"
+        },
+        "codeBacked": {
+          "$ref": "#/definitions/codeBackedComponent",
+          "description": "Code-backed component metadata (required if type='code-backed')"
+        }
+      },
+      "if": {
+        "properties": { "type": { "const": "code-backed" } }
+      },
+      "then": {
+        "required": ["codeBacked"]
+      }
+    },
+    "componentProp": {
+      "type": "object",
+      "required": ["name", "type"],
+      "properties": {
+        "name": {
+          "type": "string",
+          "description": "Property name"
+        },
+        "type": {
+          "type": "string",
+          "enum": ["BOOLEAN", "TEXT", "INSTANCE_SWAP", "VARIANT"],
+          "description": "Figma property type"
+        },
+        "defaultValue": {
+          "description": "Default value for this property"
+        },
+        "variantOptions": {
+          "type": "array",
+          "items": { "type": "string" },
+          "description": "Available options for VARIANT type"
+        }
+      }
+    },
+    "variant": {
+      "type": "object",
+      "required": ["id", "properties"],
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Stable variant ID"
+        },
+        "properties": {
+          "type": "object",
+          "description": "Variant property values",
+          "additionalProperties": {
+            "oneOf": [
+              { "type": "string" },
+              { "type": "boolean" },
+              { "type": "number" }
+            ]
+          }
+        }
+      }
+    },
+    "autoLayout": {
+      "type": "object",
+      "description": "Auto Layout intent extracted from Figma",
+      "properties": {
+        "direction": {
+          "type": "string",
+          "enum": ["HORIZONTAL", "VERTICAL"],
+          "description": "Layout direction"
+        },
+        "gap": {
+          "type": "number",
+          "description": "Gap between children in pixels"
+        },
+        "padding": {
+          "$ref": "#/definitions/padding",
+          "description": "Padding values"
+        },
+        "align": {
+          "type": "string",
+          "enum": ["MIN", "CENTER", "MAX", "STRETCH"],
+          "description": "Cross-axis alignment (vertical for HORIZONTAL, horizontal for VERTICAL)"
+        },
+        "justify": {
+          "type": "string",
+          "enum": ["MIN", "CENTER", "MAX", "SPACE_BETWEEN"],
+          "description": "Main-axis alignment"
+        },
+        "reactFlexbox": {
+          "type": "object",
+          "description": "Converted React flexbox semantics",
+          "properties": {
+            "flexDirection": {
+              "type": "string",
+              "enum": ["row", "column", "row-reverse", "column-reverse"]
+            },
+            "gap": { "type": "number" },
+            "padding": { "$ref": "#/definitions/padding" },
+            "alignItems": {
+              "type": "string",
+              "enum": ["flex-start", "center", "flex-end", "stretch"]
+            },
+            "justifyContent": {
+              "type": "string",
+              "enum": ["flex-start", "center", "flex-end", "space-between"]
+            }
+          }
+        }
+      }
+    },
+    "padding": {
+      "type": "object",
+      "properties": {
+        "top": { "type": "number" },
+        "right": { "type": "number" },
+        "bottom": { "type": "number" },
+        "left": { "type": "number" },
+        "all": { "type": "number", "description": "Uniform padding (if all sides equal)" }
+      }
+    },
+    "codeBackedComponent": {
+      "type": "object",
+      "required": ["rcid", "rendering", "figmaFidelity", "capabilities"],
+      "properties": {
+        "rcid": {
+          "type": "string",
+          "description": "Runtime Component ID - stable identifier for code-backed component",
+          "pattern": "^[a-z0-9-]+$"
+        },
+        "rendering": {
+          "type": "string",
+          "enum": ["code-backed"],
+          "description": "Component rendering mode"
+        },
+        "figmaFidelity": {
+          "type": "string",
+          "enum": ["proxy"],
+          "description": "Figma representation fidelity"
+        },
+        "capabilities": {
+          "type": "array",
+          "items": { "type": "string" },
+          "description": "List of component capabilities (no inference of runtime behavior)",
+          "minItems": 0
+        },
+        "nodeId": {
+          "type": "string",
+          "description": "Figma node ID where RCID metadata is stored"
+        }
+      }
+    },
+    "page": {
+      "type": "object",
+      "required": ["id", "name", "role"],
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Stable Figma page ID"
+        },
+        "name": {
+          "type": "string",
+          "description": "Page name"
+        },
+        "role": {
+          "type": "string",
+          "enum": ["code-reference", "design", "unknown"],
+          "description": "Page role determined by plugin data or name prefix"
+        },
+        "pluginData": {
+          "type": "object",
+          "description": "Plugin data containing role information",
+          "additionalProperties": true
+        }
+      }
+    }
+  }
+}

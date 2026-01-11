@@ -1,0 +1,9 @@
+node_modules/
+dist/
+*.snapshot.json
+sync-ledger.json
+.env
+.local
+.env.local
+.DS_Store
+*.log
