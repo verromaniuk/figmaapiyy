@@ -5,6 +5,8 @@
  * Reads snapshots, diffs schema vs figma, classifies changes,
  * and produces sync-ledger.json. NEVER calls external APIs.
  */
+
+
 import 'dotenv/config';
 
 import * as fs from 'fs';
@@ -490,8 +492,40 @@ function diffComponents(
 
 function main() {
   const args = process.argv.slice(2);
+
+  const projectArg = args.find(arg => arg.startsWith('--project='))?.split('=')[1];
+
+  if (!projectArg) {
+    console.error('Error: --project=PATH is required');
+    process.exit(1);
+  }
+
+  const projectPath = path.resolve(projectArg);
+
+  const componentsSchemaPath = path.join(projectPath, 'components.schema.json');
+  const tokensSchemaPath = path.join(projectPath, 'tokens.schema.json');
+
+  if (!fs.existsSync(componentsSchemaPath)) {
+    console.error(`Missing components.schema.json at ${componentsSchemaPath}`);
+    process.exit(1);
+  }
+
+  if (!fs.existsSync(tokensSchemaPath)) {
+    console.error(`Missing tokens.schema.json at ${tokensSchemaPath}`);
+    process.exit(1);
+  }
+
+  const componentsSchema = JSON.parse(
+    fs.readFileSync(componentsSchemaPath, 'utf-8')
+  );
+
+  const tokensSchema = JSON.parse(
+    fs.readFileSync(tokensSchemaPath, 'utf-8')
+  );
+
+
   const baseSnapshotPath = args.find(arg => arg.startsWith('--base='))?.split('=')[1] || 'figma.snapshot.json';
-  const comparisonSnapshotPath = args.find(arg => arg.startsWith('--comparison='))?.split('=')[1] || 'schema.snapshot.json';
+  const comparisonSnapshotPath = args.find(arg => arg.startsWith('--comparison='))?.split('=')[1] || 'figma.snapshot.json';
   const outputPath = args.find(arg => arg.startsWith('--output='))?.split('=')[1] || 'sync-ledger.json';
   
   if (!fs.existsSync(baseSnapshotPath)) {
@@ -505,7 +539,58 @@ function main() {
   }
   
   const baseSnapshot: Snapshot = JSON.parse(fs.readFileSync(baseSnapshotPath, 'utf-8'));
-  const comparisonSnapshot: Snapshot = JSON.parse(fs.readFileSync(comparisonSnapshotPath, 'utf-8'));
+  const comparisonSnapshot: Snapshot = {
+    version: 'schema',
+    metadata: {
+      generatedAt: new Date().toISOString(),
+      figmaFileKey: baseSnapshot.metadata.figmaFileKey,
+      figmaFileName: baseSnapshot.metadata.figmaFileName
+    },
+    variables: {
+      collections: [
+        {
+          id: tokensSchema.collection,
+          name: tokensSchema.collection,
+          modes: (tokensSchema.modes || []).map((m: string) => ({
+            id: m,
+            name: m
+          })),
+          variables: Object.entries(tokensSchema.variables || {}).map(
+            ([name, v]: any) => ({
+              id: name,
+              name,
+              type:
+                v.type === 'color'
+                  ? 'COLOR'
+                  : v.type === 'number'
+                  ? 'FLOAT'
+                  : 'STRING',
+              modes: v.valuesByMode || { default: v.value },
+              authority: 'system'
+            })
+          )
+        }
+      ]
+    },
+    components: (componentsSchema.components || []).map((c: any) => ({
+      id: c.id,
+      name: c.name,
+      type: 'code-backed',
+      pageId: 'code-reference',
+      pageName: 'Code Reference',
+      props: Object.entries(c.props || {}).map(([name, p]: any) => ({
+        name,
+        type: p.type
+      })),
+      autoLayout: c.layout,
+      codeBacked: {
+        rcid: c.rcid,
+        rendering: 'code-backed',
+        figmaFidelity: 'proxy',
+        capabilities: c.capabilities || []
+      }
+    }))
+  };
   
   const changes: SyncLedgerEntry[] = [];
   
@@ -514,16 +599,22 @@ function main() {
   const comparisonVariables: Variable[] = comparisonSnapshot.variables.collections.flatMap(c => c.variables);
   
   // Diff variables (assuming base is figma, comparison is schema)
-  diffVariables(baseVariables, comparisonVariables, changes, 'figma', 'schema');
+  diffVariables(
+    baseVariables,
+    comparisonVariables,
+    changes,
+    'schema',
+    'figma'
+  );
   
-  // Diff components
   diffComponents(
     baseSnapshot.components || [],
     comparisonSnapshot.components || [],
     changes,
-    'figma',
-    'schema'
+    'schema',
+    'figma'
   );
+  
   
   // Generate change IDs and timestamps, determine auto-approve
   const now = new Date().toISOString();
